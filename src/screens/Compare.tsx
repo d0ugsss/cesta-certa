@@ -22,7 +22,8 @@ export function Compare() {
         <div>
           <h1>Onde comprar</h1>
           <p className="sub">
-            {list.name} · preços lidos hoje às {hhmm(lastSync(ctx))}
+            {list.name}
+            {lastSync(ctx) ? ` · preços lidos hoje às ${hhmm(lastSync(ctx))}` : ' · nenhum preço lido hoje'}
           </p>
         </div>
       </header>
@@ -44,10 +45,14 @@ export function Compare() {
 
       {mode === 'one' ? (
         <>
-          <p className="sub">
-            Total dos {single.commonItems.length} itens que todos os mercados têm hoje
-          </p>
-          {single.ranking.map((r, i) => (
+          {single.commonItems.length > 0 ? (
+            <p className="sub">Total dos {single.commonItems.length} itens que todos os mercados com preço hoje têm</p>
+          ) : (
+            <p className="note">
+              Nenhum item da lista tem preço hoje em todos os mercados com fonte. Abaixo, item por item, o que cada mercado mostrou.
+            </p>
+          )}
+          {single.commonItems.length > 0 && single.ranking.map((r, i) => (
             <section className={`card rank${i === 0 ? ' first' : ''}`} key={r.store.id}>
               <Badge store={r.store} />
               <div className="grow">

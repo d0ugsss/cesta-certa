@@ -74,7 +74,11 @@ export function Home() {
             )}
           </>
         ) : (
-          <p className="sub">Adicione itens à lista para comparar.</p>
+          <p className="sub">
+            {list.items.length === 0
+              ? 'A lista está vazia. Adicione os itens na aba Listas.'
+              : 'Nenhum mercado tem preço hoje para os itens desta lista. Os preços reais lidos hoje estão na aba Ofertas.'}
+          </p>
         )}
         <a className="btn primary" href="#comparar">
           <Icon name="scale" /> Ver comparação

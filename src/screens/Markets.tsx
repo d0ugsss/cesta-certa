@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { isStoreUpdatedToday } from '../core/compare';
 import { refreshPrices, useRemote, type RunSummary } from '../state/remote';
-import { Badge, Icon, hhmm, useIsExample, usePriceCtx } from '../ui';
+import { Badge, Icon, ago, usePriceCtx } from '../ui';
 
 export function Markets() {
   const ctx = usePriceCtx();
   const rs = useRemote();
-  const example = useIsExample();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RunSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -15,7 +14,7 @@ export function Markets() {
     setNotice(null);
     setResult(null);
     if (rs.mode !== 'online') {
-      setNotice('Sem servidor nesta versão do app. Os preços que aparecem são de exemplo.');
+      setNotice('Sem conexão com o servidor agora.');
       return;
     }
     setBusy(true);
@@ -36,9 +35,9 @@ export function Markets() {
       </header>
 
       {ctx.stores.map((s) => {
-        const real = rs.mode === 'online' ? rs.syncs.find((x) => x.storeId === s.id) : undefined;
-        const sync = example ? ctx.syncs.find((x) => x.storeId === s.id) : real;
+        const sync = rs.syncs.find((x) => x.storeId === s.id);
         const ok = isStoreUpdatedToday(sync, ctx.today);
+        const count = ctx.readings.filter((r) => r.storeId === s.id && r.found && sync?.lastRunAt && r.readAt === sync.lastRunAt).length;
         return (
           <section className="card conn" key={s.id}>
             <Badge store={s} />
@@ -46,20 +45,17 @@ export function Markets() {
               <b>{s.name}</b>
               <small>{s.address}</small>
             </div>
+            {s.description && <small className="desc">{s.description}</small>}
             <div className="conn-meta">
               <span>{s.channel}</span>
-              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `ok · ${hhmm(sync?.lastRunAt)}` : 'sem atualização hoje'}</span>
+              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `${count} preços · ${ago(sync?.lastRunAt)}` : 'sem preços hoje'}</span>
             </div>
-            {rs.mode === 'online' && real?.message && <small>Robô: {real.message}</small>}
+            {sync?.message && <small>Robô: {sync.message}</small>}
           </section>
         );
       })}
 
       <p className="note">Rena e ABC ficam em frente um do outro. Na comparação, os dois contam como uma parada só.</p>
-
-      <p className="lock">
-        <Icon name="lock" /> Senhas das contas dos mercados ficam criptografadas e só o robô usa.
-      </p>
 
       <button type="button" className="btn primary" onClick={update} disabled={busy || rs.refreshing}>
         <Icon name="refresh" /> {busy || rs.refreshing ? 'Conferindo preços…' : 'Atualizar preços agora'}
@@ -76,7 +72,7 @@ export function Markets() {
         </p>
       )}
       <p className="fine">
-        O app confere os preços sozinho quando alguém abre, e a cada 10 minutos enquanto estiver aberto. Também confere todo dia às 6h.
+        O app confere os preços sozinho quando alguém abre, a cada 10 minutos enquanto estiver aberto, e todo dia às 6h. Todo preço mostra de onde veio, com link para conferir no site do mercado.
       </p>
     </div>
   );

@@ -43,7 +43,8 @@ export function Search() {
         return (
           <section className="card result" key={p.id}>
             <b>
-              {p.name} · {p.size.toString().replace('.', ',')} {p.unit}
+              {p.name}
+              {p.size ? ` · ${p.size.toString().replace('.', ',')} ${p.unit ?? ''}` : ''}
             </b>
             {cells.map(({ store, cell }) => (
               <div className={`prow${cell.ok && cell.unit === min ? ' best' : ''}`} key={store.id}>

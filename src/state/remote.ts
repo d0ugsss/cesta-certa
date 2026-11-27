@@ -124,14 +124,36 @@ function expire() {
   setRS({ mode: 'login' });
 }
 
+/** Itens de exemplo que a primeira versão colocou na lista. Saem sozinhos. */
+const EXAMPLE_ITEMS = new Set([
+  'i1|Arroz tipo 1 · 5 kg', 'i2|Feijão carioca · 1 kg', 'i3|Óleo de soja · 900 ml', 'i4|Leite integral · 1 L',
+  'i5|Papel higiênico · 12 rolos', 'i6|Café torrado · 500 g', 'i7|Açúcar cristal · 5 kg',
+  'i8|Macarrão espaguete · 500 g', 'i9|Detergente · 500 ml', 'i10|Sabão em pó · 1,6 kg',
+]);
+
+function withoutExamples(lists: ShoppingList[]): { lists: ShoppingList[]; removed: number } {
+  let removed = 0;
+  const clean = lists.map((l) => ({
+    ...l,
+    items: l.items.filter((i) => {
+      const isExample = EXAMPLE_ITEMS.has(`${i.id}|${i.name}`);
+      if (isExample) removed++;
+      return !isExample;
+    }),
+  }));
+  return { lists: clean, removed };
+}
+
 async function load() {
   try {
     const d = await api<Dados>('GET', '/api/dados');
     if (d.lists.length === 0) {
       await pushLists();
     } else if (!pending) {
-      actions.replaceLists(d.lists);
-      lastSynced = JSON.stringify(getAppState().lists);
+      const { lists, removed } = withoutExamples(d.lists);
+      actions.replaceLists(lists);
+      lastSynced = removed > 0 ? '' : JSON.stringify(getAppState().lists);
+      if (removed > 0) await pushLists();
     }
     setRS({
       mode: 'online',

@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import type { ListItem, Product, ShoppingList } from '../core/types';
-import { EXAMPLE_PRODUCTS, exampleLists } from '../data/example';
 
 export interface AppState {
   lists: ShoppingList[];
@@ -9,10 +8,17 @@ export interface AppState {
   stopThreshold: number;
 }
 
-const KEY = 'cesta-certa:v1';
+const KEY = 'cesta-certa:v2';
 
 function initial(): AppState {
-  return { lists: exampleLists(), activeListId: 'mes', stopThreshold: 15 };
+  return {
+    lists: [
+      { id: 'mes', name: 'Compras do mês', kind: 'modelo', items: [] },
+      { id: 'rapida', name: 'Lista rápida', kind: 'rapida', items: [] },
+    ],
+    activeListId: 'mes',
+    stopThreshold: 15,
+  };
 }
 
 function load(): AppState {
@@ -70,7 +76,7 @@ export function normalize(s: string): string {
 }
 
 /** Procura produtos conhecidos pelo nome. Sem produto, o item fica "não ligado" e não entra em estimativa. */
-export function findProducts(query: string, products: Product[] = EXAMPLE_PRODUCTS): Product[] {
+export function findProducts(query: string, products: Product[]): Product[] {
   const q = normalize(query);
   if (!q) return [];
   const words = q.split(' ').filter((w) => w.length > 1 && !/^\d+$/.test(w));
@@ -109,7 +115,7 @@ export const actions = {
   setActiveList(id: string) {
     set({ ...state, activeListId: id });
   },
-  addFromText(listId: string, text: string, products: Product[] = EXAMPLE_PRODUCTS) {
+  addFromText(listId: string, text: string, products: Product[] = []) {
     const parsed = parseQuickInput(text);
     updateList(listId, (items) => [
       ...items,

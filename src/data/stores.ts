@@ -8,7 +8,7 @@ export const STORES: Store[] = [
     badge: 'BH',
     address: 'Av. Umberlino Carvalho, 31',
     stopId: 'bh',
-    channel: 'App Meu BH',
+    channel: 'Site do BH · ofertas de Mateus Leme',
   },
   {
     id: 'rena',
@@ -16,7 +16,7 @@ export const STORES: Store[] = [
     badge: 'RE',
     address: 'R. Guaraciaba Passos, 932, Centro',
     stopId: 'centro-rena-abc',
-    channel: 'Rena em Casa',
+    channel: 'Jornal de Ofertas · em preparação',
   },
   {
     id: 'parreira',
@@ -24,7 +24,7 @@ export const STORES: Store[] = [
     badge: 'PA',
     address: 'Av. Padre Vilaça, Centro',
     stopId: 'parreira',
-    channel: 'Clube Parreira',
+    channel: 'Sem fonte pública encontrada ainda',
   },
   {
     id: 'abc',
@@ -32,7 +32,8 @@ export const STORES: Store[] = [
     badge: 'AB',
     address: 'R. Guaraciaba Passos, Centro, em frente ao Rena',
     stopId: 'centro-rena-abc',
-    channel: 'a definir',
+    channel: 'Sem fonte pública encontrada ainda',
+    description: 'Varejão: frutas, verduras e legumes. Não entra na comparação de mercearia.',
   },
 ];
 

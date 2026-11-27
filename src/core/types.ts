@@ -13,6 +13,8 @@ export interface Store {
   stopId: string;
   /** Canal digital de onde o robô lê os preços. */
   channel: string;
+  /** O que a loja vende, quando não é um supermercado completo. */
+  description?: string;
 }
 
 export type Unit = 'kg' | 'g' | 'L' | 'ml' | 'un';
@@ -21,11 +23,11 @@ export interface Product {
   id: string;
   name: string;
   brand?: string;
-  size: number;
-  unit: Unit;
+  size?: number;
+  unit?: Unit;
   /** Código de barras. É o que diz que dois produtos são o mesmo. */
   ean?: string;
-  section: string;
+  section?: string;
   imageUrl?: string;
 }
 

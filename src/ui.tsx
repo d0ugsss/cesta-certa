@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import { localDay, type Cell, type Ctx, type Missing } from './core/compare';
 import type { Product, Store } from './core/types';
 import { STORES } from './data/stores';
-import { EXAMPLE_PRODUCTS, exampleReadings, exampleSyncs } from './data/example';
 import { useRemote } from './state/remote';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -39,26 +38,17 @@ export const MISSING_TEXT: Record<Missing, string> = {
   'sem-produto': 'produto ainda não ligado',
 };
 
-/** Enquanto o robô não leu nenhum preço de verdade, o app mostra preços de exemplo. */
-export function useIsExample(): boolean {
-  const rs = useRemote();
-  return !(rs.mode === 'online' && rs.everHadReadings);
-}
-
-/** Contexto de preços: do robô quando já houver leituras reais, senão dos dados de exemplo. */
+/** Preços: só o que o robô leu de verdade nos mercados. Sem dados de exemplo. */
 export function usePriceCtx(): Ctx {
   const rs = useRemote();
-  const example = useIsExample();
   return useMemo(() => {
     const now = new Date();
-    if (example) return { stores: STORES, readings: exampleReadings(now), syncs: exampleSyncs(now), today: localDay(now), products: EXAMPLE_PRODUCTS };
     return { stores: STORES, readings: rs.readings, syncs: rs.syncs, today: localDay(now), products: rs.products };
-  }, [example, rs.readings, rs.syncs, rs.products]);
+  }, [rs.readings, rs.syncs, rs.products]);
 }
 
 export function useProducts(): Product[] {
-  const rs = useRemote();
-  return useIsExample() ? EXAMPLE_PRODUCTS : rs.products;
+  return useRemote().products;
 }
 
 export function lastSync(ctx: Ctx): string | undefined {

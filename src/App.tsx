@@ -7,10 +7,10 @@ import { Offers } from './screens/Offers';
 import { Markets } from './screens/Markets';
 import { MarketMode } from './screens/MarketMode';
 import { Login } from './screens/Login';
-import { initRemote, useRemote } from './state/remote';
+import { initRemote, newestSyncAt, refreshPrices, useRemote } from './state/remote';
 import { STORES } from './data/stores';
 import type { StoreId } from './core/types';
-import { Icon, useIsExample } from './ui';
+import { Icon, ago } from './ui';
 
 const TABS = [
   { id: 'inicio', label: 'Início', icon: 'home' },
@@ -34,10 +34,49 @@ function useRoute(): string {
   return route;
 }
 
+/** Barra do topo, em todas as telas: quando os preços foram conferidos e o botão de atualizar. */
+function TopBar() {
+  const rs = useRemote();
+  const newest = newestSyncAt(rs.syncs);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  async function onRefresh() {
+    if (rs.mode !== 'online' || rs.refreshing) return;
+    setMsg(null);
+    try {
+      const r = await refreshPrices();
+      if (r.skipped) setMsg('Os preços já tinham sido conferidos agora há pouco.');
+    } catch {
+      setMsg('Não consegui conferir agora. Tente de novo em instantes.');
+    }
+  }
+
+  return (
+    <header className="topbar">
+      <div className="topbar-row">
+        <span className="brand">Cesta Certa</span>
+        <span className="status" role="status">
+          {rs.refreshing ? 'Conferindo preços nos mercados…' : newest ? `Preços conferidos ${ago(newest)}` : 'Nenhum preço lido ainda'}
+        </span>
+        <button
+          type="button"
+          className={`refresh${rs.refreshing ? ' spinning' : ''}`}
+          onClick={onRefresh}
+          disabled={rs.mode !== 'online' || rs.refreshing}
+          aria-label="Atualizar preços agora"
+          title="Atualizar preços agora"
+        >
+          <Icon name="refresh" />
+        </button>
+      </div>
+      {msg && <p className="topbar-msg">{msg}</p>}
+    </header>
+  );
+}
+
 export function App() {
   const route = useRoute();
   const rs = useRemote();
-  const example = useIsExample();
   useEffect(() => {
     void initRemote();
   }, []);
@@ -74,11 +113,10 @@ export function App() {
 
   return (
     <div className="app">
-      {example && (
-        <div className="demo" role="note">
-          {rs.mode === 'online'
-            ? 'Listas compartilhadas com a família. Os preços ainda são de exemplo: o robô não leu nenhum preço real.'
-            : 'Preços de exemplo. Os preços reais entram quando os conectores dos mercados estiverem prontos.'}
+      <TopBar />
+      {rs.mode === 'local' && (
+        <div className="offline" role="status">
+          Sem conexão com o servidor. Os preços aparecem quando o app abrir em cesta-certa-mocha.vercel.app.
         </div>
       )}
       {rs.error && (
