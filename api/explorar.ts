@@ -50,8 +50,18 @@ export async function GET(request: Request) {
       ms: Date.now() - started,
       region: process.env.VERCEL_REGION ?? 'local',
     };
+    const find = new URL(request.url).searchParams.get('find');
+    const urls = [...new Set(body.match(/https?:\/\/[a-z0-9.-]+[^"'`\s<>\\)]*/gi) ?? [])].slice(0, 120);
+    const paths = [...new Set(body.match(/["'`](\/(?:api|v\d|graphql|ofertas?|produtos?|folhetos?|regi[aã]o|lojas?)[^"'`\s]*)["'`]/gi) ?? [])]
+      .map((s) => s.slice(1, -1))
+      .slice(0, 120);
+    const around = find
+      ? [...body.matchAll(new RegExp(find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'))]
+          .slice(0, 15)
+          .map((m) => body.slice(Math.max(0, m.index! - 200), m.index! + 300))
+      : [];
     if (!type.includes('html')) {
-      return Response.json({ ...base, body: body.slice(0, 30_000) }, { headers: { 'cache-control': 'no-store' } });
+      return Response.json({ ...base, urls, paths, around, body: body.slice(0, 20_000) }, { headers: { 'cache-control': 'no-store' } });
     }
     const links = [...body.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)]
       .map((m) => ({ href: new URL(m[1], res.url).toString(), text: visibleText(m[2]).slice(0, 80) }))
@@ -72,6 +82,9 @@ export async function GET(request: Request) {
         iframes,
         images,
         hasNextData: body.includes('__NEXT_DATA__'),
+        urls,
+        paths,
+        around,
         jsonLd: [...body.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1].slice(0, 2000)).slice(0, 5),
       },
       { headers: { 'cache-control': 'no-store' } },
