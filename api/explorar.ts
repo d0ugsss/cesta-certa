@@ -33,10 +33,18 @@ export async function GET(request: Request) {
     return Response.json({ error: 'Só sites dos mercados.' }, { status: 403 });
   }
 
+  // ?post={json} envia um POST com esse corpo (ex.: busca de cidade do site do BH).
+  const post = new URL(request.url).searchParams.get('post');
   const started = Date.now();
   try {
     const res = await fetch(url, {
-      headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/json;q=0.9,*/*;q=0.5' },
+      method: post ? 'POST' : 'GET',
+      body: post ?? undefined,
+      headers: {
+        'user-agent': USER_AGENT,
+        accept: 'text/html,application/json;q=0.9,*/*;q=0.5',
+        ...(post ? { 'content-type': 'application/json' } : {}),
+      },
       redirect: 'follow',
       signal: AbortSignal.timeout(15_000),
     });
