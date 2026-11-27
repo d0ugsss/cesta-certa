@@ -4,7 +4,7 @@
  * produtos e preços. Não faz login. Sai do projeto quando os conectores ficarem prontos.
  */
 
-const ALLOWED = ['supermercadosbh.com.br', 'supermercadosrena.com.br', 'fliphtml5.com'];
+const ALLOWED = ['supermercadosbh.com.br', 'superbh.app', 'supermercadosrena.com.br', 'fliphtml5.com'];
 const USER_AGENT = 'CestaCerta/0.1 (app de uso familiar; Mateus Leme-MG)';
 
 function allowed(host: string): boolean {
