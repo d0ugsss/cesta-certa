@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { actions, useAppState } from '../state/store';
-import { Icon } from '../ui';
+import { Icon, useProducts } from '../ui';
 import type { BrandRule } from '../core/types';
 
 const BRAND: Record<BrandRule, string> = {
@@ -13,6 +13,7 @@ export function Lists() {
   const st = useAppState();
   const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
   const [text, setText] = useState('');
+  const products = useProducts();
   const checked = list.items.filter((i) => i.checked).length;
 
   return (
@@ -41,7 +42,7 @@ export function Lists() {
         onSubmit={(e) => {
           e.preventDefault();
           if (!text.trim()) return;
-          actions.addFromText(list.id, text);
+          actions.addFromText(list.id, text, products);
           setText('');
         }}
       >

@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { cellFor } from '../core/compare';
-import { EXAMPLE_PRODUCTS } from '../data/example';
 import { actions, findProducts, useAppState } from '../state/store';
-import { Badge, Icon, PriceCell, usePriceCtx } from '../ui';
+import { Badge, Icon, PriceCell, usePriceCtx, useProducts } from '../ui';
 
 export function Search() {
   const st = useAppState();
   const ctx = usePriceCtx();
+  const products = useProducts();
   const [q, setQ] = useState('');
   const [added, setAdded] = useState<string | null>(null);
-  const results = q.trim() ? findProducts(q) : EXAMPLE_PRODUCTS.slice(0, 4);
+  const results = q.trim() ? findProducts(q, products) : products.slice(0, 4);
   const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
 
   return (

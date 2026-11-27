@@ -38,6 +38,13 @@ function set(next: AppState) {
   listeners.forEach((l) => l());
 }
 
+export const getAppState = () => state;
+
+export function subscribeApp(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 export function useAppState(): AppState {
   return useSyncExternalStore(
     (l) => {
@@ -102,7 +109,7 @@ export const actions = {
   setActiveList(id: string) {
     set({ ...state, activeListId: id });
   },
-  addFromText(listId: string, text: string) {
+  addFromText(listId: string, text: string, products: Product[] = EXAMPLE_PRODUCTS) {
     const parsed = parseQuickInput(text);
     updateList(listId, (items) => [
       ...items,
@@ -110,7 +117,7 @@ export const actions = {
         id: newId(),
         name,
         qty,
-        productIds: findProducts(name).map((p) => p.id),
+        productIds: findProducts(name, products).map((p) => p.id),
         brandRule: 'qualquer' as const,
       })),
     ]);
@@ -136,6 +143,11 @@ export const actions = {
   },
   setThreshold(value: number) {
     set({ ...state, stopThreshold: Math.max(0, Math.round(value)) });
+  },
+  /** Troca as listas pelas que vieram do servidor (compartilhadas com a família). */
+  replaceLists(lists: ShoppingList[]) {
+    const activeListId = lists.some((l) => l.id === state.activeListId) ? state.activeListId : (lists[0]?.id ?? state.activeListId);
+    set({ ...state, lists, activeListId });
   },
   resetExample() {
     set(initial());

@@ -1,12 +1,12 @@
 import { planSplit, compareSingleStore, isFresh, singleStoreFullTotals } from '../core/compare';
 import { useAppState } from '../state/store';
-import { Badge, Icon, hhmm, lastSync, money, plain, ddmm, planName, shortName, usePriceCtx } from '../ui';
-import { EXAMPLE_PRODUCTS } from '../data/example';
+import { Badge, Icon, hhmm, lastSync, money, plain, ddmm, planName, shortName, usePriceCtx, useProducts } from '../ui';
 import { storeById } from '../data/stores';
 
 export function Home() {
   const st = useAppState();
   const ctx = usePriceCtx();
+  const products = useProducts();
   const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
   const split = planSplit(list.items, ctx, st.stopThreshold);
   const single = compareSingleStore(list.items, ctx);
@@ -29,9 +29,13 @@ export function Home() {
         <h1>Sua próxima compra</h1>
       </header>
 
-      <p className="fresh">
-        <i /> Preços lidos hoje às {hhmm(lastSync(ctx))} em {ctx.stores.length - single.inactiveStores.length} mercados
-      </p>
+      {ctx.stores.length - single.inactiveStores.length > 0 ? (
+        <p className="fresh">
+          <i /> Preços lidos hoje às {hhmm(lastSync(ctx))} em {ctx.stores.length - single.inactiveStores.length} mercados
+        </p>
+      ) : (
+        <p className="note warn">Nenhum mercado atualizou os preços hoje. Veja a aba Mercados.</p>
+      )}
 
       <section className="card">
         <span className="sub">
@@ -75,12 +79,12 @@ export function Home() {
           <p className="sec">Ofertas nos seus itens</p>
           <section className="card list">
             {offers.map((r) => {
-              const p = EXAMPLE_PRODUCTS.find((x) => x.id === r.productId)!;
+              const p = products.find((x) => x.id === r.productId);
               return (
                 <div className="row" key={`${r.storeId}-${r.productId}`}>
                   <Badge store={storeById(r.storeId)} />
                   <div className="grow">
-                    <b>{p.name}</b>
+                    <b>{p?.name ?? r.productId}</b>
                     <small>
                       {r.kind === 'clube' ? 'preço de clube' : 'oferta'} · até {ddmm(r.validUntil)}
                     </small>

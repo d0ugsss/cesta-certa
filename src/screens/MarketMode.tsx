@@ -1,13 +1,13 @@
 import { cellFor, planSplit } from '../core/compare';
-import { EXAMPLE_PRODUCTS } from '../data/example';
 import { storeById } from '../data/stores';
 import { actions, useAppState } from '../state/store';
 import type { StoreId } from '../core/types';
-import { Badge, Icon, money, plain, usePriceCtx } from '../ui';
+import { Badge, Icon, money, plain, usePriceCtx, useProducts } from '../ui';
 
 export function MarketMode({ storeId }: { storeId: StoreId }) {
   const st = useAppState();
   const ctx = usePriceCtx();
+  const products = useProducts();
   const store = storeById(storeId);
   const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
   const plan = planSplit(list.items, ctx, st.stopThreshold).best;
@@ -18,7 +18,7 @@ export function MarketMode({ storeId }: { storeId: StoreId }) {
         .map((item) => ({ item, cell: cellFor(item, storeId, ctx) }))
         .filter((x): x is { item: typeof x.item; cell: Extract<typeof x.cell, { ok: true }> } => x.cell.ok);
 
-  const sectionOf = (productIds: string[]) => EXAMPLE_PRODUCTS.find((p) => productIds.includes(p.id))?.section ?? 'Outros';
+  const sectionOf = (productIds: string[]) => products.find((p) => productIds.includes(p.id))?.section ?? 'Outros';
   const sections = [...new Set(items.map((x) => sectionOf(x.item.productIds)))];
   const done = items.filter((x) => x.item.checked);
   const cartTotal = done.reduce((s, x) => s + x.cell.total, 0);

@@ -1,10 +1,32 @@
 import { useState } from 'react';
 import { isStoreUpdatedToday } from '../core/compare';
-import { Badge, Icon, hhmm, usePriceCtx } from '../ui';
+import { refreshPrices, useRemote, type RunSummary } from '../state/remote';
+import { Badge, Icon, hhmm, useIsExample, usePriceCtx } from '../ui';
 
 export function Markets() {
   const ctx = usePriceCtx();
-  const [notice, setNotice] = useState(false);
+  const rs = useRemote();
+  const example = useIsExample();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<RunSummary | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function update() {
+    setNotice(null);
+    setResult(null);
+    if (rs.mode !== 'online') {
+      setNotice('Sem servidor nesta versão do app. Os preços que aparecem são de exemplo.');
+      return;
+    }
+    setBusy(true);
+    try {
+      setResult(await refreshPrices());
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Não consegui atualizar agora.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="screen">
@@ -14,7 +36,8 @@ export function Markets() {
       </header>
 
       {ctx.stores.map((s) => {
-        const sync = ctx.syncs.find((x) => x.storeId === s.id);
+        const real = rs.mode === 'online' ? rs.syncs.find((x) => x.storeId === s.id) : undefined;
+        const sync = example ? ctx.syncs.find((x) => x.storeId === s.id) : real;
         const ok = isStoreUpdatedToday(sync, ctx.today);
         return (
           <section className="card conn" key={s.id}>
@@ -24,11 +47,10 @@ export function Markets() {
               <small>{s.address}</small>
             </div>
             <div className="conn-meta">
-              <span>
-                {s.channel} · {sync?.account ?? 'sem conta'}
-              </span>
-              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `ok · ${hhmm(sync?.lastRunAt)}` : 'sem atualização'}</span>
+              <span>{s.channel}</span>
+              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `ok · ${hhmm(sync?.lastRunAt)}` : 'sem atualização hoje'}</span>
             </div>
+            {rs.mode === 'online' && real?.message && <small>Robô: {real.message}</small>}
           </section>
         );
       })}
@@ -36,17 +58,24 @@ export function Markets() {
       <p className="note">Rena e ABC ficam em frente um do outro. Na comparação, os dois contam como uma parada só.</p>
 
       <p className="lock">
-        <Icon name="lock" /> Quando os conectores existirem, as senhas ficam criptografadas e só o robô usa.
+        <Icon name="lock" /> Senhas das contas dos mercados ficam criptografadas e só o robô usa.
       </p>
 
-      <button type="button" className="btn primary" onClick={() => setNotice(true)}>
-        <Icon name="refresh" /> Atualizar preços agora
+      <button type="button" className="btn primary" onClick={update} disabled={busy}>
+        <Icon name="refresh" /> {busy ? 'Buscando preços…' : 'Atualizar preços agora'}
       </button>
-      {notice && (
-        <p className="note warn" role="status">
-          Os conectores dos mercados ainda não foram feitos. Os preços que aparecem no app são de exemplo.
+      {result && (
+        <p className="note" role="status">
+          {result.skipped ??
+            result.stores.map((x) => `${ctx.stores.find((s) => s.id === x.storeId)?.name}: ${x.message}`).join(' ')}
         </p>
       )}
+      {notice && (
+        <p className="note warn" role="status">
+          {notice}
+        </p>
+      )}
+      <p className="fine">O robô também busca sozinho todo dia às 6h.</p>
     </div>
   );
 }

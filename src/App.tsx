@@ -6,9 +6,11 @@ import { Search } from './screens/Search';
 import { Offers } from './screens/Offers';
 import { Markets } from './screens/Markets';
 import { MarketMode } from './screens/MarketMode';
+import { Login } from './screens/Login';
+import { initRemote, useRemote } from './state/remote';
 import { STORES } from './data/stores';
 import type { StoreId } from './core/types';
-import { Icon } from './ui';
+import { Icon, useIsExample } from './ui';
 
 const TABS = [
   { id: 'inicio', label: 'Início', icon: 'home' },
@@ -34,8 +36,32 @@ function useRoute(): string {
 
 export function App() {
   const route = useRoute();
+  const rs = useRemote();
+  const example = useIsExample();
+  useEffect(() => {
+    void initRemote();
+  }, []);
   const marketId = route.startsWith('no-mercado-') ? (route.slice('no-mercado-'.length) as StoreId) : null;
   const activeTab = route === 'comparar' || marketId ? 'listas' : route;
+
+  if (rs.mode === 'checking') {
+    return (
+      <div className="app">
+        <main>
+          <p className="sub">Carregando…</p>
+        </main>
+      </div>
+    );
+  }
+  if (rs.mode === 'login') {
+    return (
+      <div className="app">
+        <main>
+          <Login />
+        </main>
+      </div>
+    );
+  }
 
   let screen;
   if (marketId && STORES.some((s) => s.id === marketId)) screen = <MarketMode storeId={marketId} />;
@@ -48,9 +74,18 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="demo" role="note">
-        Preços de exemplo. Os preços reais entram quando os conectores dos mercados estiverem prontos.
-      </div>
+      {example && (
+        <div className="demo" role="note">
+          {rs.mode === 'online'
+            ? 'Listas compartilhadas com a família. Os preços ainda são de exemplo: o robô não leu nenhum preço real.'
+            : 'Preços de exemplo. Os preços reais entram quando os conectores dos mercados estiverem prontos.'}
+        </div>
+      )}
+      {rs.error && (
+        <div className="offline" role="status">
+          {rs.error}
+        </div>
+      )}
       <main>{screen}</main>
       <nav className="tabs" aria-label="Navegação">
         {TABS.map((t) => (
