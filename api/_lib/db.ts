@@ -44,6 +44,8 @@ create table if not exists cesta.price_readings (
   valid_until date
 );
 create index if not exists price_readings_recent on cesta.price_readings (store_id, product_id, read_at desc);
+alter table cesta.price_readings add column if not exists source_url text;
+alter table cesta.products add column if not exists image_url text;
 
 create table if not exists cesta.store_syncs (
   store_id text primary key,

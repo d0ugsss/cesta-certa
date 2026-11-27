@@ -1,4 +1,4 @@
-import { planSplit, compareSingleStore, isFresh, singleStoreFullTotals } from '../core/compare';
+import { planSplit, compareSingleStore, isFresh, itemAccepts, singleStoreFullTotals } from '../core/compare';
 import { useAppState } from '../state/store';
 import { Badge, Icon, hhmm, lastSync, money, plain, ddmm, planName, shortName, usePriceCtx, useProducts } from '../ui';
 import { storeById } from '../data/stores';
@@ -19,7 +19,7 @@ export function Home() {
       r.found &&
       (r.kind === 'oferta' || r.kind === 'clube') &&
       isFresh(r, ctx.today) &&
-      list.items.some((i) => i.productIds.includes(r.productId)),
+      list.items.some((i) => itemAccepts(i, r.productId, ctx.products)),
   );
 
   return (

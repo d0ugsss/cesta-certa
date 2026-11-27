@@ -1,4 +1,5 @@
-import type { ListItem, PriceReading, Store, StoreId, StoreSync } from './types';
+import type { ListItem, PriceReading, Product, Store, StoreId, StoreSync } from './types';
+import { matchesProduct } from './match';
 
 export const TIME_ZONE = 'America/Sao_Paulo';
 
@@ -31,20 +32,30 @@ export interface Ctx {
   readings: PriceReading[];
   syncs: StoreSync[];
   today: string;
+  /** Produtos lidos nos mercados. Usados para ligar itens da lista pelo nome e tamanho. */
+  products?: Product[];
+}
+
+/** O item aceita este produto? Pelo id ligado na lista, ou pelo nome e tamanho (ver match.ts). */
+export function itemAccepts(item: ListItem, productId: string, products: Product[] | undefined): boolean {
+  if (item.productIds.includes(productId)) return true;
+  const p = products?.find((x) => x.id === productId);
+  return !!p && matchesProduct(item.name, p.brand ? `${p.name} ${p.brand}` : p.name, item.brandRule);
 }
 
 /** Melhor preço de um item da lista num mercado, seguindo as regras de precisão. */
 export function cellFor(item: ListItem, storeId: StoreId, ctx: Ctx): Cell {
-  if (item.productIds.length === 0) return { ok: false, missing: 'sem-produto' };
+  if (!item.name.trim() && item.productIds.length === 0) return { ok: false, missing: 'sem-produto' };
   const sync = ctx.syncs.find((s) => s.storeId === storeId);
   if (!isStoreUpdatedToday(sync, ctx.today)) return { ok: false, missing: 'sem-atualizacao' };
 
   const fresh = ctx.readings.filter(
-    (r) => r.storeId === storeId && item.productIds.includes(r.productId) && isFresh(r, ctx.today),
+    (r) => r.storeId === storeId && isFresh(r, ctx.today) && itemAccepts(item, r.productId, ctx.products),
   );
   const found = fresh.filter((r) => r.found && typeof r.price === 'number');
   if (found.length === 0) {
-    return { ok: false, missing: fresh.length > 0 ? 'nao-encontrado' : 'sem-busca' };
+    // O mercado atualizou hoje e nada do que ele mostrou serve para este item.
+    return { ok: false, missing: 'nao-encontrado' };
   }
   const best = found.reduce((a, b) => (b.price! < a.price! ? b : a));
   return { ok: true, unit: best.price!, total: round2(best.price! * item.qty), reading: best };

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cellFor } from '../core/compare';
 import { actions, findProducts, useAppState } from '../state/store';
-import { Badge, Icon, PriceCell, usePriceCtx, useProducts } from '../ui';
+import { Badge, Icon, PriceCell, SourceLink, hhmm, usePriceCtx, useProducts } from '../ui';
 
 export function Search() {
   const st = useAppState();
@@ -48,7 +48,10 @@ export function Search() {
             {cells.map(({ store, cell }) => (
               <div className={`prow${cell.ok && cell.unit === min ? ' best' : ''}`} key={store.id}>
                 <Badge store={store} small />
-                <small>{cell.ok ? cell.reading.sourceLabel : store.channel}</small>
+                <small>
+                  {cell.ok ? `${cell.reading.sourceLabel} · ${hhmm(cell.reading.readAt)} ` : store.channel}
+                  {cell.ok && <SourceLink url={cell.reading.sourceUrl} label="conferir" />}
+                </small>
                 <PriceCell cell={cell} />
               </div>
             ))}

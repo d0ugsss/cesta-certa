@@ -1,42 +1,33 @@
 import { db, ensureSchema, getSetting, setSetting } from './db.js';
+import { bh } from './connectors/bh.js';
 
 export type StoreId = 'bh' | 'rena' | 'parreira' | 'abc';
 export const STORE_IDS: StoreId[] = ['bh', 'rena', 'parreira', 'abc'];
 
-export interface FoundPrice {
-  productId: string;
+/** Um preço exatamente como o mercado publicou. */
+export interface Collected {
   name: string;
-  brand?: string;
-  size?: number;
-  unit?: string;
-  ean?: string;
-  section?: string;
   price: number;
   kind: 'normal' | 'oferta' | 'clube';
+  /** Último dia em que vale, AAAA-MM-DD. */
   validUntil?: string;
-}
-
-export interface SearchResult {
-  /** Item da lista que foi procurado. */
-  query: string;
-  /** Produtos aceitos pelo item (os ids que a lista já conhece). */
-  productIds: string[];
-  found: FoundPrice | null;
+  ean?: string;
+  imageUrl?: string;
 }
 
 /**
- * Um conector sabe buscar preços num mercado. Cada mercado tem o seu.
- * Regra: devolve só o que o mercado mostrou. Se não achou, found = null.
+ * Um conector lê o que um mercado publica. Regra: devolve só o que o mercado mostrou,
+ * sem completar nem estimar nada.
  */
 export interface Connector {
   storeId: StoreId;
-  sourceLabel: string;
   source: 'app' | 'site' | 'encarte';
-  search(items: { query: string; productIds: string[] }[]): Promise<SearchResult[]>;
+  sourceLabel: string;
+  collect(): Promise<{ items: Collected[]; sourceUrl: string; note?: string }>;
 }
 
-/** Conectores prontos. Por enquanto nenhum: entram um por um, depois de mapear cada mercado. */
-export const CONNECTORS: Partial<Record<StoreId, Connector>> = {};
+/** Conectores prontos. Os mercados sem conector aparecem como "sem atualização hoje". */
+export const CONNECTORS: Partial<Record<StoreId, Connector>> = { bh };
 
 export interface RunSummary {
   ranAt: string;
@@ -46,7 +37,18 @@ export interface RunSummary {
 
 const LAST_RUN_KEY = 'robot_last_run';
 
-/** Roda a busca em todos os mercados. Evita rodar de novo em menos de 5 minutos. */
+export function productId(storeId: StoreId, name: string): string {
+  const slug = name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+  return `${storeId}-${slug}`;
+}
+
+/** Roda todos os conectores. Evita rodar de novo em menos de 5 minutos. */
 export async function runRobot(now = new Date()): Promise<RunSummary> {
   await ensureSchema();
   const last = await getSetting(LAST_RUN_KEY);
@@ -55,58 +57,62 @@ export async function runRobot(now = new Date()): Promise<RunSummary> {
   }
   await setSetting(LAST_RUN_KEY, now.toISOString());
 
-  const sql = db();
-  const lists = await sql`select items from cesta.lists`;
-  const wanted = new Map<string, { query: string; productIds: string[] }>();
-  for (const l of lists) {
-    for (const it of (l.items as { name: string; productIds: string[] }[]) ?? []) {
-      const key = [...(it.productIds ?? [])].sort().join('|') || it.name.toLowerCase();
-      if (!wanted.has(key)) wanted.set(key, { query: it.name, productIds: it.productIds ?? [] });
-    }
-  }
-  const items = [...wanted.values()];
-
   const stores: RunSummary['stores'] = [];
   for (const storeId of STORE_IDS) {
     const connector = CONNECTORS[storeId];
     if (!connector) {
-      await saveSync(storeId, 'erro', 'Conector ainda não foi feito.', null);
-      stores.push({ storeId, status: 'erro', message: 'Conector ainda não foi feito.', readings: 0 });
+      const message = 'Ainda sem fonte automática para este mercado.';
+      await saveSync(storeId, 'erro', message, null);
+      stores.push({ storeId, status: 'erro', message, readings: 0 });
       continue;
     }
     try {
-      const results = await connector.search(items);
+      const { items, sourceUrl, note } = await connector.collect();
       const readAt = new Date().toISOString();
-      for (const r of results) {
-        if (r.found) {
-          const f = r.found;
-          await sql`
-            insert into cesta.products (id, name, brand, size, unit, ean, section)
-            values (${f.productId}, ${f.name}, ${f.brand ?? null}, ${f.size ?? null}, ${f.unit ?? null}, ${f.ean ?? null}, ${f.section ?? null})
-            on conflict (id) do update set name = excluded.name, ean = coalesce(excluded.ean, cesta.products.ean)
-          `;
-          await sql`
-            insert into cesta.price_readings (product_id, store_id, found, price, kind, source, source_label, read_at, valid_until)
-            values (${f.productId}, ${storeId}, true, ${f.price}, ${f.kind}, ${connector.source}, ${connector.sourceLabel}, ${readAt}, ${f.validUntil ?? null})
-          `;
-        } else {
-          for (const productId of r.productIds) {
-            await sql`
-              insert into cesta.price_readings (product_id, store_id, found, source, source_label, read_at)
-              values (${productId}, ${storeId}, false, ${connector.source}, ${connector.sourceLabel}, ${readAt})
-            `;
-          }
-        }
-      }
-      await saveSync(storeId, 'ok', `${results.length} itens buscados.`, readAt);
-      stores.push({ storeId, status: 'ok', message: `${results.length} itens buscados.`, readings: results.length });
+      await saveCollected(connector, items, sourceUrl, readAt);
+      const message = note ?? `${items.length} preços lidos em ${connector.sourceLabel}.`;
+      await saveSync(storeId, 'ok', message, readAt);
+      stores.push({ storeId, status: 'ok', message, readings: items.length });
     } catch (err) {
-      const message = `Falha na busca: ${String(err).slice(0, 180)}`;
+      const message = `Falha ao ler ${connector.sourceLabel}: ${String(err).slice(0, 160)}`;
       await saveSync(storeId, 'erro', message, null);
       stores.push({ storeId, status: 'erro', message, readings: 0 });
     }
   }
   return { ranAt: now.toISOString(), stores };
+}
+
+async function saveCollected(c: Connector, items: Collected[], sourceUrl: string, readAt: string) {
+  if (items.length === 0) return;
+  const sql = db();
+  const products = items.map((i) => ({
+    id: productId(c.storeId, i.name),
+    name: i.name,
+    ean: i.ean ?? null,
+    image_url: i.imageUrl ?? null,
+  }));
+  const unique = [...new Map(products.map((p) => [p.id, p])).values()];
+  await sql`
+    insert into cesta.products ${sql(unique, 'id', 'name', 'ean', 'image_url')}
+    on conflict (id) do update set name = excluded.name,
+      ean = coalesce(excluded.ean, cesta.products.ean),
+      image_url = coalesce(excluded.image_url, cesta.products.image_url)
+  `;
+  const readings = items.map((i) => ({
+    product_id: productId(c.storeId, i.name),
+    store_id: c.storeId,
+    found: true,
+    price: i.price,
+    kind: i.kind,
+    source: c.source,
+    source_label: c.sourceLabel,
+    read_at: readAt,
+    valid_until: i.validUntil ?? null,
+    source_url: sourceUrl,
+  }));
+  await sql`
+    insert into cesta.price_readings ${sql(readings, 'product_id', 'store_id', 'found', 'price', 'kind', 'source', 'source_label', 'read_at', 'valid_until', 'source_url')}
+  `;
 }
 
 async function saveSync(storeId: StoreId, status: 'ok' | 'erro', message: string, lastRunAt: string | null) {

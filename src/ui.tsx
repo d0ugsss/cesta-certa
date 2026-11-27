@@ -41,9 +41,9 @@ export function usePriceCtx(): Ctx {
   const example = useIsExample();
   return useMemo(() => {
     const now = new Date();
-    if (example) return { stores: STORES, readings: exampleReadings(now), syncs: exampleSyncs(now), today: localDay(now) };
-    return { stores: STORES, readings: rs.readings, syncs: rs.syncs, today: localDay(now) };
-  }, [example, rs.readings, rs.syncs]);
+    if (example) return { stores: STORES, readings: exampleReadings(now), syncs: exampleSyncs(now), today: localDay(now), products: EXAMPLE_PRODUCTS };
+    return { stores: STORES, readings: rs.readings, syncs: rs.syncs, today: localDay(now), products: rs.products };
+  }, [example, rs.readings, rs.syncs, rs.products]);
 }
 
 export function useProducts(): Product[] {
@@ -75,6 +75,16 @@ export function Badge({ store, small }: { store: Store; small?: boolean }) {
     <span className={`badge s-${store.id}${small ? ' sm' : ''}`} aria-label={store.name} title={store.name}>
       {store.badge}
     </span>
+  );
+}
+
+/** Link para a página do mercado onde o preço pode ser conferido. */
+export function SourceLink({ url, label = 'ver no site do mercado' }: { url?: string; label?: string }) {
+  if (!url) return null;
+  return (
+    <a className="source-link" href={url} target="_blank" rel="noopener noreferrer">
+      {label} ↗
+    </a>
   );
 }
 

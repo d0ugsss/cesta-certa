@@ -26,6 +26,7 @@ export interface Product {
   /** Código de barras. É o que diz que dois produtos são o mesmo. */
   ean?: string;
   section: string;
+  imageUrl?: string;
 }
 
 export type PriceKind = 'normal' | 'oferta' | 'clube';
@@ -45,6 +46,8 @@ export interface PriceReading {
   readAt: string;
   /** Último dia em que a oferta vale, AAAA-MM-DD. */
   validUntil?: string;
+  /** Página do mercado onde qualquer pessoa pode conferir este preço. */
+  sourceUrl?: string;
 }
 
 export type SyncStatus = 'ok' | 'erro' | 'sem-conta';

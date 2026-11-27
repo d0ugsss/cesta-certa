@@ -1,6 +1,6 @@
-import { isFresh } from '../core/compare';
+import { isFresh, itemAccepts } from '../core/compare';
 import { useAppState } from '../state/store';
-import { Badge, ddmm, plain, usePriceCtx, useProducts } from '../ui';
+import { Badge, SourceLink, ddmm, hhmm, plain, usePriceCtx, useProducts } from '../ui';
 
 export function Offers() {
   const st = useAppState();
@@ -41,19 +41,24 @@ export function Offers() {
         <div className="offer-grid">
           {offers.map((o) => {
             const p = products.find((x) => x.id === o.productId);
-            const inList = list.items.some((i) => i.productIds.includes(o.productId));
+            const img = p?.imageUrl;
+            const inList = list.items.some((i) => itemAccepts(i, o.productId, ctx.products));
             return (
               <section className="card offer" key={`${o.storeId}-${o.productId}`}>
-                <Badge store={ctx.stores.find((s) => s.id === o.storeId)!} small />
+                <span className="row tight">
+                  <Badge store={ctx.stores.find((s) => s.id === o.storeId)!} small />
+                  {img && <img className="offer-img" src={img} alt="" loading="lazy" />}
+                </span>
                 <b>{p?.name ?? o.productId}</b>
                 <span className="row tight">
                   <span className="tag">{plain(o.price!)}</span>
                   {o.kind === 'clube' && <span className="chip">clube</span>}
                 </span>
                 <small className="sub">
-                  até {ddmm(o.validUntil)}
+                  até {ddmm(o.validUntil)} · lido às {hhmm(o.readAt)}
                   {inList ? ' · na sua lista' : ''}
                 </small>
+                <SourceLink url={o.sourceUrl} />
               </section>
             );
           })}
