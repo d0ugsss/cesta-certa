@@ -33,6 +33,8 @@ npm run build
 
 ## Publicar de graça
 
-**Vercel (recomendado):** importe o repositório em vercel.com/new. Não precisa de configuração: o Vercel detecta o Vite sozinho.
+**Vercel (recomendado):** importe o repositório em vercel.com/new. Não precisa de configuração: o Vercel detecta o Vite sozinho. O `vercel.json` coloca as funções na região de São Paulo (`gru1`), porque os sites dos mercados bloqueiam acesso de fora do Brasil.
+
+Depois do deploy, abra `/api/diagnostico` no endereço do projeto. Ele mostra, a partir de São Paulo, se as páginas públicas de cada mercado respondem.
 
 **GitHub Pages:** em Settings → Pages do repositório, escolha “GitHub Actions” como fonte. O workflow `.github/workflows/pages.yml` roda os testes, faz o build e publica a cada push na `main`.
