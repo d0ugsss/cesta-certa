@@ -61,8 +61,8 @@ export function Markets() {
         <Icon name="lock" /> Senhas das contas dos mercados ficam criptografadas e só o robô usa.
       </p>
 
-      <button type="button" className="btn primary" onClick={update} disabled={busy}>
-        <Icon name="refresh" /> {busy ? 'Buscando preços…' : 'Atualizar preços agora'}
+      <button type="button" className="btn primary" onClick={update} disabled={busy || rs.refreshing}>
+        <Icon name="refresh" /> {busy || rs.refreshing ? 'Conferindo preços…' : 'Atualizar preços agora'}
       </button>
       {result && (
         <p className="note" role="status">
@@ -75,7 +75,9 @@ export function Markets() {
           {notice}
         </p>
       )}
-      <p className="fine">O robô também busca sozinho todo dia às 6h.</p>
+      <p className="fine">
+        O app confere os preços sozinho quando alguém abre, e a cada 10 minutos enquanto estiver aberto. Também confere todo dia às 6h.
+      </p>
     </div>
   );
 }

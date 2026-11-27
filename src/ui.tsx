@@ -16,6 +16,16 @@ export function hhmm(iso?: string): string {
   return new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 }
 
+/** "agora há pouco", "há 7 min", "às 06:02". */
+export function ago(iso?: string | number, now = Date.now()): string {
+  if (!iso) return '';
+  const t = typeof iso === 'number' ? iso : Date.parse(iso);
+  const min = Math.floor((now - t) / 60_000);
+  if (min < 1) return 'agora há pouco';
+  if (min < 60) return `há ${min} min`;
+  return `às ${hhmm(new Date(t).toISOString())}`;
+}
+
 export function ddmm(day?: string): string {
   if (!day) return '';
   const [, m, d] = day.split('-');

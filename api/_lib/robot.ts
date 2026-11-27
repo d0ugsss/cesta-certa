@@ -48,12 +48,12 @@ export function productId(storeId: StoreId, name: string): string {
   return `${storeId}-${slug}`;
 }
 
-/** Roda todos os conectores. Evita rodar de novo em menos de 5 minutos. */
+/** Roda todos os conectores. Se duas pessoas abrirem o app juntas, a segunda aproveita a busca da primeira. */
 export async function runRobot(now = new Date()): Promise<RunSummary> {
   await ensureSchema();
   const last = await getSetting(LAST_RUN_KEY);
-  if (last && now.getTime() - new Date(last).getTime() < 5 * 60_000) {
-    return { ranAt: last, skipped: 'A última busca foi há menos de 5 minutos.', stores: [] };
+  if (last && now.getTime() - new Date(last).getTime() < 2 * 60_000) {
+    return { ranAt: last, skipped: 'Os preços foram conferidos há menos de 2 minutos.', stores: [] };
   }
   await setSetting(LAST_RUN_KEY, now.toISOString());
 

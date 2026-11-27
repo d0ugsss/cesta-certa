@@ -1,12 +1,14 @@
 import { planSplit, compareSingleStore, isFresh, itemAccepts, singleStoreFullTotals } from '../core/compare';
 import { useAppState } from '../state/store';
-import { Badge, Icon, hhmm, lastSync, money, plain, ddmm, planName, shortName, usePriceCtx, useProducts } from '../ui';
+import { Badge, Icon, ago, hhmm, lastSync, money, plain, ddmm, planName, shortName, usePriceCtx, useProducts } from '../ui';
+import { useRemote } from '../state/remote';
 import { storeById } from '../data/stores';
 
 export function Home() {
   const st = useAppState();
   const ctx = usePriceCtx();
   const products = useProducts();
+  const rs = useRemote();
   const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
   const split = planSplit(list.items, ctx, st.stopThreshold);
   const single = compareSingleStore(list.items, ctx);
@@ -29,9 +31,14 @@ export function Home() {
         <h1>Sua próxima compra</h1>
       </header>
 
-      {ctx.stores.length - single.inactiveStores.length > 0 ? (
+      {rs.refreshing ? (
         <p className="fresh">
-          <i /> Preços lidos hoje às {hhmm(lastSync(ctx))} em {ctx.stores.length - single.inactiveStores.length} mercados
+          <i className="pulse" /> Conferindo os preços nos mercados agora…
+        </p>
+      ) : ctx.stores.length - single.inactiveStores.length > 0 ? (
+        <p className="fresh">
+          <i /> Preços conferidos {ago(lastSync(ctx))} em {ctx.stores.length - single.inactiveStores.length}{' '}
+          {ctx.stores.length - single.inactiveStores.length === 1 ? 'mercado' : 'mercados'}
         </p>
       ) : (
         <p className="note warn">Nenhum mercado atualizou os preços hoje. Veja a aba Mercados.</p>

@@ -18,6 +18,8 @@ export interface RemoteState {
   syncs: (StoreSync & { message?: string })[];
   /** O robô já leu algum preço de verdade? Enquanto não, o app mostra preços de exemplo. */
   everHadReadings: boolean;
+  /** O robô está conferindo os preços nos mercados agora. */
+  refreshing: boolean;
   lastLoadedAt?: string;
   error?: string;
 }
@@ -81,7 +83,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
-let rs: RemoteState = { mode: 'checking', hasFamily: false, products: [], readings: [], syncs: [], everHadReadings: false };
+let rs: RemoteState = { mode: 'checking', hasFamily: false, products: [], readings: [], syncs: [], everHadReadings: false, refreshing: false };
 const listeners = new Set<() => void>();
 function setRS(patch: Partial<RemoteState>) {
   rs = { ...rs, ...patch };
@@ -140,6 +142,7 @@ async function load() {
       lastLoadedAt: new Date().toISOString(),
       error: undefined,
     });
+    void autoRefresh();
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return expire();
     setRS({ error: 'Sem conexão com o servidor. Mostrando a última versão salva no aparelho.' });
@@ -166,10 +169,37 @@ export async function login(code: string): Promise<void> {
   await load();
 }
 
+/** Preço mais velho que isso é conferido de novo, sozinho, quando o app está aberto. */
+export const STALE_MS = 10 * 60_000;
+let lastAutoTry = 0;
+
+/** Hora da conferência mais recente que deu certo em algum mercado. */
+export function newestSyncAt(syncs: RemoteState['syncs']): number {
+  return Math.max(0, ...syncs.filter((s) => s.status === 'ok' && s.lastRunAt).map((s) => Date.parse(s.lastRunAt!)));
+}
+
+/** Confere os preços nos mercados se a última conferência tiver mais de 10 minutos. */
+async function autoRefresh() {
+  if (rs.mode !== 'online' || rs.refreshing || document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (now - newestSyncAt(rs.syncs) < STALE_MS || now - lastAutoTry < STALE_MS) return;
+  lastAutoTry = now;
+  try {
+    await refreshPrices();
+  } catch {
+    /* sem conexão: tenta de novo na próxima vez que o app carregar os dados */
+  }
+}
+
 export async function refreshPrices(): Promise<RunSummary> {
-  const summary = await api<RunSummary>('POST', '/api/atualizar');
-  await load();
-  return summary;
+  setRS({ refreshing: true });
+  try {
+    const summary = await api<RunSummary>('POST', '/api/atualizar');
+    await load();
+    return summary;
+  } finally {
+    setRS({ refreshing: false });
+  }
 }
 
 subscribeApp(() => {
