@@ -1,24 +1,16 @@
-import { db, ensureSchema, getSetting, setSetting } from './db.js';
+import { db, dbUrl, ensureSchema } from './db.js';
 import { bh } from './connectors/bh.js';
+import type { PriceReading, Product, StoreId, StoreSync } from '../../src/core/types.js';
 
-export type StoreId = 'bh' | 'rena' | 'parreira' | 'abc';
-export const STORE_IDS: StoreId[] = ['bh', 'rena', 'parreira', 'abc'];
-
-/** Um preço exatamente como o mercado publicou. */
 export interface Collected {
   name: string;
   price: number;
   kind: 'normal' | 'oferta' | 'clube';
-  /** Último dia em que vale, AAAA-MM-DD. */
   validUntil?: string;
   ean?: string;
   imageUrl?: string;
 }
 
-/**
- * Um conector lê o que um mercado publica. Regra: devolve só o que o mercado mostrou,
- * sem completar nem estimar nada.
- */
 export interface Connector {
   storeId: StoreId;
   source: 'app' | 'site' | 'encarte';
@@ -26,102 +18,80 @@ export interface Connector {
   collect(): Promise<{ items: Collected[]; sourceUrl: string; note?: string }>;
 }
 
-/** Conectores prontos. Os mercados sem conector aparecem como "sem atualização hoje". */
-export const CONNECTORS: Partial<Record<StoreId, Connector>> = { bh };
-
-export interface RunSummary {
-  ranAt: string;
-  skipped?: string;
-  stores: { storeId: StoreId; status: 'ok' | 'erro'; message: string; readings: number }[];
-}
-
-const LAST_RUN_KEY = 'robot_last_run';
+const CONNECTORS: Connector[] = [bh];
 
 export function productId(storeId: StoreId, name: string): string {
-  const slug = name
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 80);
+  // Preserve os identificadores que já estão nas listas da família.
+  const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
   return `${storeId}-${slug}`;
 }
 
-/** Roda todos os conectores. Se duas pessoas abrirem o app juntas, a segunda aproveita a busca da primeira. */
-export async function runRobot(now = new Date()): Promise<RunSummary> {
+async function collectStore(c: Connector) {
+  const products: Product[] = [];
+  const readings: PriceReading[] = [];
+  let sync: StoreSync & { message: string };
+  try {
+    const { items, sourceUrl, note } = await c.collect();
+    const readAt = new Date().toISOString();
+    for (const item of items) {
+      const id = productId(c.storeId, item.name);
+      products.push({ id, name: item.name, ean: item.ean, imageUrl: item.imageUrl });
+      readings.push({ productId: id, storeId: c.storeId, found: true, price: item.price,
+        kind: item.kind, source: c.source, sourceLabel: c.sourceLabel, sourceUrl, readAt, validUntil: item.validUntil });
+    }
+    sync = { storeId: c.storeId, status: 'ok', lastRunAt: readAt, message: note ?? `${items.length} preços publicados.` };
+  } catch {
+    sync = { storeId: c.storeId, status: 'erro', message: 'A fonte não respondeu com dados válidos. Tente consultar novamente.' };
+  }
+  return { products, readings, sync };
+}
+
+async function collectPrices() {
+  const batches = await Promise.all(CONNECTORS.map(collectStore));
+  const catalog = {
+    products: batches.flatMap(b => b.products),
+    readings: batches.flatMap(b => b.readings),
+    syncs: batches.map(b => b.sync),
+  };
+  return {
+    ranAt: new Date().toISOString(),
+    stores: batches.map(b => ({ storeId: b.sync.storeId, status: b.sync.status, message: b.sync.message, readings: b.readings.length })),
+    catalog,
+  };
+}
+
+type Snapshot = Awaited<ReturnType<typeof collectPrices>>;
+
+async function run(): Promise<Snapshot> {
+  if (!dbUrl()) return collectPrices();
   await ensureSchema();
-  const last = await getSetting(LAST_RUN_KEY);
-  if (last && now.getTime() - new Date(last).getTime() < 2 * 60_000) {
-    return { ranAt: last, skipped: 'Os preços foram conferidos há menos de 2 minutos.', stores: [] };
-  }
-  await setSetting(LAST_RUN_KEY, now.toISOString());
-
-  const stores: RunSummary['stores'] = [];
-  for (const storeId of STORE_IDS) {
-    const connector = CONNECTORS[storeId];
-    if (!connector) {
-      const message = 'Ainda sem fonte automática para este mercado.';
-      await saveSync(storeId, 'erro', message, null);
-      stores.push({ storeId, status: 'erro', message, readings: 0 });
-      continue;
+  return db().begin(async sql => {
+    // Cada consulta inteira é publicada atomicamente, mesmo em instâncias Vercel diferentes.
+    await sql`select pg_advisory_xact_lock(hashtext('cesta.precos'))`;
+    const snapshot = await collectPrices();
+    const { products, readings, syncs } = snapshot.catalog;
+    if (products.length) {
+      const rows = [...new Map(products.map(p => [p.id, { id: p.id, name: p.name, ean: p.ean ?? null, image_url: p.imageUrl ?? null }])).values()];
+      await sql`insert into cesta.products ${sql(rows, 'id', 'name', 'ean', 'image_url')}
+        on conflict (id) do update set name = excluded.name, ean = excluded.ean, image_url = excluded.image_url`;
     }
-    try {
-      const { items, sourceUrl, note } = await connector.collect();
-      const readAt = new Date().toISOString();
-      await saveCollected(connector, items, sourceUrl, readAt);
-      const message = note ?? `${items.length} preços lidos em ${connector.sourceLabel}.`;
-      await saveSync(storeId, 'ok', message, readAt);
-      stores.push({ storeId, status: 'ok', message, readings: items.length });
-    } catch (err) {
-      const message = `Falha ao ler ${connector.sourceLabel}: ${String(err).slice(0, 160)}`;
-      await saveSync(storeId, 'erro', message, null);
-      stores.push({ storeId, status: 'erro', message, readings: 0 });
+    if (readings.length) {
+      const rows = readings.map(r => ({ product_id: r.productId, store_id: r.storeId, found: r.found,
+        price: r.price!, kind: r.kind!, source: r.source, source_label: r.sourceLabel,
+        read_at: r.readAt, valid_until: r.validUntil ?? null, source_url: r.sourceUrl! }));
+      await sql`insert into cesta.price_readings ${sql(rows, 'product_id', 'store_id', 'found', 'price', 'kind', 'source', 'source_label', 'read_at', 'valid_until', 'source_url')}`;
     }
-  }
-  return { ranAt: now.toISOString(), stores };
+    for (const s of syncs) {
+      await sql`insert into cesta.store_syncs (store_id,status,message,last_run_at)
+        values (${s.storeId}, ${s.status}, ${s.message}, ${s.lastRunAt ?? null})
+        on conflict (store_id) do update set status=excluded.status, message=excluded.message, last_run_at=excluded.last_run_at`;
+    }
+    return snapshot;
+  });
 }
 
-async function saveCollected(c: Connector, items: Collected[], sourceUrl: string, readAt: string) {
-  if (items.length === 0) return;
-  const sql = db();
-  const products = items.map((i) => ({
-    id: productId(c.storeId, i.name),
-    name: i.name,
-    ean: i.ean ?? null,
-    image_url: i.imageUrl ?? null,
-  }));
-  const unique = [...new Map(products.map((p) => [p.id, p])).values()];
-  await sql`
-    insert into cesta.products ${sql(unique, 'id', 'name', 'ean', 'image_url')}
-    on conflict (id) do update set name = excluded.name,
-      ean = coalesce(excluded.ean, cesta.products.ean),
-      image_url = coalesce(excluded.image_url, cesta.products.image_url)
-  `;
-  const readings = items.map((i) => ({
-    product_id: productId(c.storeId, i.name),
-    store_id: c.storeId,
-    found: true,
-    price: i.price,
-    kind: i.kind,
-    source: c.source,
-    source_label: c.sourceLabel,
-    read_at: readAt,
-    valid_until: i.validUntil ?? null,
-    source_url: sourceUrl,
-  }));
-  await sql`
-    insert into cesta.price_readings ${sql(readings, 'product_id', 'store_id', 'found', 'price', 'kind', 'source', 'source_label', 'read_at', 'valid_until', 'source_url')}
-  `;
-}
-
-async function saveSync(storeId: StoreId, status: 'ok' | 'erro', message: string, lastRunAt: string | null) {
-  await db()`
-    insert into cesta.store_syncs (store_id, status, message, last_run_at)
-    values (${storeId}, ${status}, ${message}, ${lastRunAt})
-    on conflict (store_id) do update set
-      status = excluded.status,
-      message = excluded.message,
-      last_run_at = coalesce(excluded.last_run_at, cesta.store_syncs.last_run_at)
-  `;
+let running: Promise<Snapshot> | undefined;
+export function runRobot() {
+  return running ??= run().finally(() => { running = undefined; });
 }

@@ -132,7 +132,7 @@ export const actions = {
     updateList(listId, (items) => {
       const existing = items.find((i) => i.productIds.length === 1 && i.productIds[0] === product.id);
       if (existing) return items.map((i) => (i === existing ? { ...i, qty: i.qty + 1 } : i));
-      return [...items, { id: newId(), name: product.name, qty: 1, productIds: [product.id], brandRule: 'qualquer' }];
+      return [...items, { id: newId(), name: product.name, qty: 1, productIds: [product.id], brandRule: 'so-esta' }];
     });
   },
   setQty(listId: string, itemId: string, qty: number) {

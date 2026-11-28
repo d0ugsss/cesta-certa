@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { localDay, type Cell, type Ctx, type Missing } from './core/compare';
 import type { Product, Store } from './core/types';
 import { STORES } from './data/stores';
@@ -41,10 +41,15 @@ export const MISSING_TEXT: Record<Missing, string> = {
 /** Preços: só o que o robô leu de verdade nos mercados. Sem dados de exemplo. */
 export function usePriceCtx(): Ctx {
   const rs = useRemote();
-  return useMemo(() => {
-    const now = new Date();
-    return { stores: STORES, readings: rs.readings, syncs: rs.syncs, today: localDay(now), products: rs.products };
-  }, [rs.readings, rs.syncs, rs.products]);
+  const [today, setToday] = useState(() => localDay(new Date()));
+  useEffect(() => {
+    const update = () => setToday(localDay(new Date()));
+    const midnight = new Date(today + 'T00:00:00-03:00').getTime() + 86_400_000;
+    const timer = setTimeout(update, Math.max(1, midnight - Date.now()));
+    document.addEventListener('visibilitychange', update);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
+  }, [today]);
+  return { stores: STORES, readings: rs.readings, syncs: rs.syncs, today, products: rs.products };
 }
 
 export function useProducts(): Product[] {
@@ -53,7 +58,7 @@ export function useProducts(): Product[] {
 
 export function lastSync(ctx: Ctx): string | undefined {
   return ctx.syncs
-    .filter((s) => s.status === 'ok' && s.lastRunAt)
+    .filter((s) => s.status === 'ok' && s.lastRunAt && localDay(s.lastRunAt) === ctx.today)
     .map((s) => s.lastRunAt!)
     .sort()
     .at(-1);

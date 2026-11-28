@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isStoreUpdatedToday } from '../core/compare';
 import { refreshPrices, useRemote, type RunSummary } from '../state/remote';
-import { Badge, Icon, ago, usePriceCtx } from '../ui';
+import { Badge, Icon, SourceLink, ago, usePriceCtx } from '../ui';
 
 export function Markets() {
   const ctx = usePriceCtx();
@@ -13,10 +13,6 @@ export function Markets() {
   async function update() {
     setNotice(null);
     setResult(null);
-    if (rs.mode !== 'online') {
-      setNotice('Sem conexão com o servidor agora.');
-      return;
-    }
     setBusy(true);
     try {
       setResult(await refreshPrices());
@@ -48,9 +44,10 @@ export function Markets() {
             {s.description && <small className="desc">{s.description}</small>}
             <div className="conn-meta">
               <span>{s.channel}</span>
-              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `${count} preços · ${ago(sync?.lastRunAt)}` : 'sem preços hoje'}</span>
+              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `${count} preços · ${ago(sync?.lastRunAt)}` : s.id === 'bh' ? 'sem preços hoje' : 'fora da comparação'}</span>
             </div>
-            {sync?.message && <small>Robô: {sync.message}</small>}
+            {sync?.message && (ok || sync.status === 'erro' && s.id === 'bh') && <small>{sync.message}</small>}
+            {s.sourceUrl && <SourceLink url={s.sourceUrl} label={s.name === 'Parreira' ? 'Abrir Clube Parreira' : 'Consultar ofertas da loja'} />}
           </section>
         );
       })}
@@ -62,8 +59,7 @@ export function Markets() {
       </button>
       {result && (
         <p className="note" role="status">
-          {result.skipped ??
-            result.stores.map((x) => `${ctx.stores.find((s) => s.id === x.storeId)?.name}: ${x.message}`).join(' ')}
+          {result.stores.map((x) => `${ctx.stores.find((s) => s.id === x.storeId)?.name}: ${x.message}`).join(' ')}
         </p>
       )}
       {notice && (
@@ -72,7 +68,7 @@ export function Markets() {
         </p>
       )}
       <p className="fine">
-        O app confere os preços sozinho quando alguém abre, a cada 10 minutos enquanto estiver aberto, e todo dia às 6h. Todo preço mostra de onde veio, com link para conferir no site do mercado.
+        A busca e o botão de atualização consultam as fontes automáticas na hora. Cada mercado define quando publica novas ofertas.
       </p>
     </div>
   );

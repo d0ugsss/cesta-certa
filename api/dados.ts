@@ -6,16 +6,19 @@ export async function GET(request: Request) {
   const denied = await requireFamily(request);
   if (denied) return denied;
   const sql = db();
-  const [lists, products, readings, syncs] = await Promise.all([
+  const [lists, products, readings, syncs, history] = await Promise.all([
     sql`select id, name, kind, items, updated_at from cesta.lists order by id`,
     sql`select id, name, brand, size, unit, ean, section, image_url from cesta.products`,
     sql`
       select product_id, store_id, found, price, kind, source, source_label, read_at, valid_until, source_url
-      from cesta.price_readings where read_at > now() - interval '2 days'
+      from cesta.price_readings r
+      where exists (select 1 from cesta.store_syncs s where s.store_id = r.store_id
+        and s.status = 'ok' and s.last_run_at = r.read_at)
+      and read_at > now() - interval '2 days'
     `,
     sql`select store_id, status, last_run_at, message, account from cesta.store_syncs`,
+    sql`select exists(select 1 from cesta.price_readings) as available`,
   ]);
-  const totalReadings = await sql`select count(*)::int as n from cesta.price_readings`;
   return json({
     lists: lists.map((l) => ({ id: l.id, name: l.name, kind: l.kind, items: l.items, updatedAt: l.updated_at })),
     products: products.map((p) => ({ id: p.id, name: p.name, brand: p.brand ?? undefined, size: p.size === null ? undefined : Number(p.size), unit: p.unit ?? undefined, ean: p.ean ?? undefined, section: p.section ?? 'Ofertas', imageUrl: p.image_url ?? undefined })),
@@ -38,6 +41,6 @@ export async function GET(request: Request) {
       message: s.message ?? undefined,
       account: s.account ?? undefined,
     })),
-    everHadReadings: totalReadings[0].n > 0,
+    everHadReadings: history[0].available,
   });
 }

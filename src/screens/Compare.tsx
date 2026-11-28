@@ -63,7 +63,7 @@ export function Compare() {
               </div>
               <div className="right">
                 <span className="price">{money(r.total)}</span>
-                {i === 0 ? <span className="chip ok">mais barato</span> : <small>+ {money(r.diff)}</small>}
+                {i === 0 ? <span className="chip ok">{single.ranking.length === 1 ? 'único mercado com preço' : 'menor total'}</span> : <small>+ {money(r.diff)}</small>}
               </div>
             </section>
           ))}

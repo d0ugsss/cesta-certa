@@ -41,11 +41,11 @@ function TopBar() {
   const [msg, setMsg] = useState<string | null>(null);
 
   async function onRefresh() {
-    if (rs.mode !== 'online' || rs.refreshing) return;
+    if (rs.refreshing) return;
     setMsg(null);
     try {
       const r = await refreshPrices();
-      if (r.skipped) setMsg('Os preços já tinham sido conferidos agora há pouco.');
+      setMsg(r.stores.map(s => s.message).join(' '));
     } catch {
       setMsg('Não consegui conferir agora. Tente de novo em instantes.');
     }
@@ -62,7 +62,7 @@ function TopBar() {
           type="button"
           className={`refresh${rs.refreshing ? ' spinning' : ''}`}
           onClick={onRefresh}
-          disabled={rs.mode !== 'online' || rs.refreshing}
+          disabled={rs.refreshing}
           aria-label="Atualizar preços agora"
           title="Atualizar preços agora"
         >
@@ -116,7 +116,7 @@ export function App() {
       <TopBar />
       {rs.mode === 'local' && (
         <div className="offline" role="status">
-          Sem conexão com o servidor. Os preços aparecem quando o app abrir em cesta-certa-mocha.vercel.app.
+          Suas listas estão salvas neste aparelho.
         </div>
       )}
       {rs.error && (

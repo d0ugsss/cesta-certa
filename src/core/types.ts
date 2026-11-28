@@ -13,6 +13,7 @@ export interface Store {
   stopId: string;
   /** Canal digital de onde o robô lê os preços. */
   channel: string;
+  sourceUrl?: string;
   /** O que a loja vende, quando não é um supermercado completo. */
   description?: string;
 }

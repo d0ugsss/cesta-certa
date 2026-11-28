@@ -1,5 +1,5 @@
 import type { ListItem, PriceReading, Product, Store, StoreId, StoreSync } from './types';
-import { matchesProduct } from './match';
+import { matchesProduct, normalize } from './match';
 
 export const TIME_ZONE = 'America/Sao_Paulo';
 
@@ -40,6 +40,10 @@ export interface Ctx {
 export function itemAccepts(item: ListItem, productId: string, products: Product[] | undefined): boolean {
   if (item.productIds.includes(productId)) return true;
   const p = products?.find((x) => x.id === productId);
+  if (p && item.brandRule === 'so-esta' && item.productIds.length) {
+    return products!.some(other => item.productIds.includes(other.id) &&
+      (p.ean && other.ean ? p.ean === other.ean : normalize(p.name) === normalize(other.name)));
+  }
   return !!p && matchesProduct(item.name, p.brand ? `${p.name} ${p.brand}` : p.name, item.brandRule);
 }
 
@@ -50,7 +54,7 @@ export function cellFor(item: ListItem, storeId: StoreId, ctx: Ctx): Cell {
   if (!isStoreUpdatedToday(sync, ctx.today)) return { ok: false, missing: 'sem-atualizacao' };
 
   const fresh = ctx.readings.filter(
-    (r) => r.storeId === storeId && isFresh(r, ctx.today) && itemAccepts(item, r.productId, ctx.products),
+    (r) => r.storeId === storeId && r.readAt === sync?.lastRunAt && isFresh(r, ctx.today) && itemAccepts(item, r.productId, ctx.products),
   );
   const found = fresh.filter((r) => r.found && typeof r.price === 'number');
   if (found.length === 0) {
@@ -96,7 +100,7 @@ export interface SingleStoreResult {
 /** Compara a lista em cada mercado, só com os itens que todos têm hoje. */
 export function compareSingleStore(items: ListItem[], ctx: Ctx): SingleStoreResult {
   const m = buildMatrix(items, ctx);
-  const common = m.rows.filter((r) => m.activeStores.every((s) => r.cells[s.id].ok));
+  const common = m.rows.filter((r) => m.activeStores.length > 0 && m.activeStores.every((s) => r.cells[s.id].ok));
   const apart = m.rows.filter((r) => !common.includes(r));
   const totals = m.activeStores.map((store) => ({
     store,

@@ -1,74 +1,83 @@
-import { useState } from 'react';
-import { cellFor } from '../core/compare';
-import { actions, findProducts, useAppState } from '../state/store';
-import { Badge, Icon, PriceCell, SourceLink, hhmm, usePriceCtx, useProducts } from '../ui';
+import { useEffect, useState } from 'react';
+import { isStoreUpdatedToday } from '../core/compare';
+import { searchOffers } from '../core/search';
+import { refreshPrices, useRemote } from '../state/remote';
+import { actions, useAppState } from '../state/store';
+import { Badge, Icon, SourceLink, ddmm, hhmm, money, usePriceCtx } from '../ui';
+import { storeById } from '../data/stores';
 
 export function Search() {
   const st = useAppState();
   const ctx = usePriceCtx();
-  const products = useProducts();
+  const rs = useRemote();
   const [q, setQ] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [completed, setCompleted] = useState('');
+  const [error, setError] = useState('');
   const [added, setAdded] = useState<string | null>(null);
-  const results = q.trim() ? findProducts(q, products) : products.slice(0, 4);
-  const list = st.lists.find((l) => l.id === st.activeListId) ?? st.lists[0];
+  const term = q.trim();
+  const searchKey = JSON.stringify([term, retry]);
+  const eligible = term.length >= 2;
+  useEffect(() => {
+    if (!eligible) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        await refreshPrices();
+        if (active) setError('');
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Falha ao consultar as fontes.');
+      } finally {
+        if (active) setCompleted(searchKey);
+      }
+    }, 450);
+    return () => { active = false; clearTimeout(timer); };
+  }, [eligible, searchKey]);
 
+  const waiting = eligible && (completed !== searchKey || rs.refreshing);
+  const results = eligible && !waiting && !error ? searchOffers(term, ctx) : [];
+  const checked = ctx.syncs.filter(s => isStoreUpdatedToday(s, ctx.today));
+  const list = st.lists.find(l => l.id === st.activeListId) ?? st.lists[0];
   return (
     <div className="screen">
-      <header className="screen-head">
-        <h1>Buscar</h1>
-      </header>
-      <label htmlFor="search" className="sr-only">
-        Buscar produto
-      </label>
-      <div className="search">
-        <Icon name="search" />
-        <input id="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex.: leite integral" autoComplete="off" />
+      <header className="screen-head"><h1>Buscar preços</h1><p className="sub">Mateus Leme · MG</p></header>
+      <form className="price-search" onSubmit={e => { e.preventDefault(); if (eligible && !waiting) setRetry(n => n + 1); }}>
+        <label htmlFor="search">Qual produto você procura?</label>
+        <div className="search"><Icon name="search" />
+          <input id="search" type="search" value={q} onChange={e => {if (e.target.value.trim() !== term) setCompleted(''); setQ(e.target.value);}}
+            maxLength={100} placeholder="Ex.: café, leite ou frango" autoComplete="off" />
+        </div>
+        <button className="btn primary" disabled={!eligible || waiting}><Icon name="refresh" />Atualizar agora</button>
+      </form>
+      <div role="status" aria-live="polite">
+        {!eligible ? <p className="sub">Digite pelo menos duas letras para consultar os preços publicados.</p>
+          : waiting ? <p className="fresh"><i className="pulse" />Consultando os mercados…</p>
+          : error || !checked.length ? <p className="note warn">{error || 'As fontes de preços estão indisponíveis. Tente atualizar novamente.'}</p>
+          : <section className="card"><b>{results.length ? `${results.length} ${results.length === 1 ? 'opção encontrada' : 'opções encontradas'}` : `Nenhum preço publicado para “${term}”`}</b>
+            <small>Consulta às {hhmm(checked.map(s => s.lastRunAt!).sort().at(-1))} · {checked.map(s => storeById(s.storeId).name).join(', ')}.</small>
+            {!results.length && <small>O produto pode estar na loja mesmo sem aparecer nas ofertas.</small>}
+          </section>}
       </div>
-      <p className="fresh">
-        <i /> {q.trim() ? `${results.length} produto(s) nos ${ctx.stores.length} mercados` : 'Sugestões'}
-      </p>
-
-      {results.length === 0 && (
-        <section className="card empty">
-          <b>Nada encontrado</b>
-          <p className="sub">Com os conectores prontos, a busca vai direto nos apps dos mercados.</p>
-        </section>
-      )}
-
-      {results.map((p) => {
-        const probe = { id: p.id, name: p.name, qty: 1, productIds: [p.id], brandRule: 'so-esta' as const };
-        const cells = ctx.stores.map((s) => ({ store: s, cell: cellFor(probe, s.id, ctx) }));
-        const okCells = cells.filter((c) => c.cell.ok) as { store: (typeof cells)[0]['store']; cell: { ok: true; unit: number } }[];
-        const min = okCells.length ? Math.min(...okCells.map((c) => c.cell.unit)) : null;
-        return (
-          <section className="card result" key={p.id}>
-            <b>
-              {p.name}
-              {p.size ? ` · ${p.size.toString().replace('.', ',')} ${p.unit ?? ''}` : ''}
-            </b>
-            {cells.map(({ store, cell }) => (
-              <div className={`prow${cell.ok && cell.unit === min ? ' best' : ''}`} key={store.id}>
-                <Badge store={store} small />
-                <small>
-                  {cell.ok ? `${cell.reading.sourceLabel} · ${hhmm(cell.reading.readAt)} ` : store.channel}
-                  {cell.ok && <SourceLink url={cell.reading.sourceUrl} label="conferir" />}
-                </small>
-                <PriceCell cell={cell} />
-              </div>
-            ))}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                actions.addProduct(list.id, p);
-                setAdded(p.id);
-              }}
-            >
-              <Icon name={added === p.id ? 'check' : 'plus'} /> {added === p.id ? `Adicionado em ${list.name}` : `Adicionar em ${list.name}`}
-            </button>
-          </section>
-        );
+      {results.map(({product, offers}) => {
+        const canCompare = new Set(offers.map(r => r.storeId)).size > 1;
+        return <section className="card result" key={product.id}>
+          <b>{product.name}</b>
+          {offers.map((r, index) => <div className="prow" key={index}>
+            <Badge store={storeById(r.storeId)} small />
+            <div><strong>{storeById(r.storeId).name}</strong>
+              <small>{r.kind === 'clube' ? 'Preço de clube' : 'Preço publicado'}{r.validUntil && ` · até ${ddmm(r.validUntil)}`}</small>
+              <SourceLink url={r.sourceUrl} label="Ver na fonte" />
+            </div>
+            <div className="right"><b className="price">{money(r.price!)}</b>
+              {canCompare && r.price === offers[0].price && <small>Menor preço</small>}
+            </div>
+          </div>)}
+          <button type="button" className="btn" onClick={() => {actions.addProduct(list.id, product); setAdded(product.id);}}>
+            <Icon name={added === product.id ? 'check' : 'plus'} />{added === product.id ? 'Adicionado' : 'Adicionar'} em {list.name}
+          </button>
+        </section>;
       })}
+      <p className="fine">O BH disponibiliza parte do catálogo nas ofertas de Mateus Leme. <a className="source-link" href="#mercados">Ver cobertura dos mercados</a></p>
     </div>
   );
 }

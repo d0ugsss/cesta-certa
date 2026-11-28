@@ -16,8 +16,6 @@ export interface RemoteState {
   products: Product[];
   readings: PriceReading[];
   syncs: (StoreSync & { message?: string })[];
-  /** O robô já leu algum preço de verdade? Enquanto não, o app mostra preços de exemplo. */
-  everHadReadings: boolean;
   /** O robô está conferindo os preços nos mercados agora. */
   refreshing: boolean;
   lastLoadedAt?: string;
@@ -29,12 +27,11 @@ interface Dados {
   products: Product[];
   readings: PriceReading[];
   syncs: RemoteState['syncs'];
-  everHadReadings: boolean;
 }
 
 export interface RunSummary {
   ranAt: string;
-  skipped?: string;
+  catalog: Pick<RemoteState, 'products' | 'readings' | 'syncs'>;
   stores: { storeId: string; status: 'ok' | 'erro'; message: string; readings: number }[];
 }
 
@@ -83,7 +80,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   return data as T;
 }
 
-let rs: RemoteState = { mode: 'checking', hasFamily: false, products: [], readings: [], syncs: [], everHadReadings: false, refreshing: false };
+let rs: RemoteState = { mode: 'checking', hasFamily: false, products: [], readings: [], syncs: [], refreshing: false };
 const listeners = new Set<() => void>();
 function setRS(patch: Partial<RemoteState>) {
   rs = { ...rs, ...patch };
@@ -145,6 +142,7 @@ function withoutExamples(lists: ShoppingList[]): { lists: ShoppingList[]; remove
 }
 
 async function load() {
+  const version = priceVersion;
   try {
     const d = await api<Dados>('GET', '/api/dados');
     if (d.lists.length === 0) {
@@ -157,14 +155,10 @@ async function load() {
     }
     setRS({
       mode: 'online',
-      products: d.products,
-      readings: d.readings,
-      syncs: d.syncs,
-      everHadReadings: d.everHadReadings,
+      ...(version === priceVersion && !rs.refreshing ? {products: d.products, readings: d.readings, syncs: d.syncs} : {}),
       lastLoadedAt: new Date().toISOString(),
       error: undefined,
     });
-    void autoRefresh();
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) return expire();
     setRS({ error: 'Sem conexão com o servidor. Mostrando a última versão salva no aparelho.' });
@@ -191,37 +185,30 @@ export async function login(code: string): Promise<void> {
   await load();
 }
 
-/** Preço mais velho que isso é conferido de novo, sozinho, quando o app está aberto. */
-export const STALE_MS = 10 * 60_000;
-let lastAutoTry = 0;
-
 /** Hora da conferência mais recente que deu certo em algum mercado. */
 export function newestSyncAt(syncs: RemoteState['syncs']): number {
   return Math.max(0, ...syncs.filter((s) => s.status === 'ok' && s.lastRunAt).map((s) => Date.parse(s.lastRunAt!)));
 }
 
-/** Confere os preços nos mercados se a última conferência tiver mais de 10 minutos. */
-async function autoRefresh() {
-  if (rs.mode !== 'online' || rs.refreshing || document.visibilityState !== 'visible') return;
-  const now = Date.now();
-  if (now - newestSyncAt(rs.syncs) < STALE_MS || now - lastAutoTry < STALE_MS) return;
-  lastAutoTry = now;
-  try {
-    await refreshPrices();
-  } catch {
-    /* sem conexão: tenta de novo na próxima vez que o app carregar os dados */
-  }
-}
+let inFlight: Promise<RunSummary> | undefined;
+let priceVersion = 0;
 
-export async function refreshPrices(): Promise<RunSummary> {
+export function refreshPrices(): Promise<RunSummary> {
+  if (inFlight) return inFlight;
   setRS({ refreshing: true });
-  try {
-    const summary = await api<RunSummary>('POST', '/api/atualizar');
-    await load();
+  priceVersion++;
+  inFlight = api<RunSummary>('POST', '/api/atualizar').then(summary => {
+    setRS({ ...summary.catalog, lastLoadedAt: summary.ranAt, error: undefined });
     return summary;
-  } finally {
+  }).catch(err => {
+    if (err instanceof ApiError && err.status === 401) expire();
+    throw new Error('Não foi possível consultar os preços agora. Confira a conexão e tente novamente.');
+  }).finally(() => {
+    priceVersion++;
+    inFlight = undefined;
     setRS({ refreshing: false });
-  }
+  });
+  return inFlight;
 }
 
 subscribeApp(() => {
