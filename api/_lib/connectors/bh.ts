@@ -60,6 +60,7 @@ export const bh: Connector = {
       .map((o) => ({
         name: o.titulo.trim(),
         price: Math.round(o.precoPor * 100) / 100,
+        referencePrice: typeof o.precoDe === 'number' && Number.isFinite(o.precoDe) && o.precoDe > o.precoPor ? o.precoDe : undefined,
         kind: 'oferta' as const,
         validUntil,
         imageUrl: o.imagem?.contentPath ?? undefined,

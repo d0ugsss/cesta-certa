@@ -13,6 +13,7 @@ export interface Store {
   stopId: string;
   /** Canal digital de onde o robô lê os preços. */
   channel: string;
+  automatic?: boolean;
   sourceUrl?: string;
   /** O que a loja vende, quando não é um supermercado completo. */
   description?: string;
@@ -41,6 +42,8 @@ export interface PriceReading {
   storeId: StoreId;
   found: boolean;
   price?: number;
+  /** Valor “De” informado pela fonte, apenas para referência. */
+  referencePrice?: number;
   kind?: PriceKind;
   source: PriceSource;
   /** Ex.: "App Meu BH". */

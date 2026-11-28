@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isStoreUpdatedToday } from '../core/compare';
-import { searchOffers } from '../core/search';
+import { searchPrices } from '../core/search';
 import { refreshPrices, useRemote } from '../state/remote';
 import { actions, useAppState } from '../state/store';
 import { Badge, Icon, SourceLink, ddmm, hhmm, money, usePriceCtx } from '../ui';
@@ -35,7 +35,7 @@ export function Search() {
   }, [eligible, searchKey]);
 
   const waiting = eligible && (completed !== searchKey || rs.refreshing);
-  const results = eligible && !waiting && !error ? searchOffers(term, ctx) : [];
+  const results = eligible && !waiting && !error ? searchPrices(term, ctx) : [];
   const checked = ctx.syncs.filter(s => isStoreUpdatedToday(s, ctx.today));
   const list = st.lists.find(l => l.id === st.activeListId) ?? st.lists[0];
   return (
@@ -55,29 +55,33 @@ export function Search() {
           : error || !checked.length ? <p className="note warn">{error || 'As fontes de preços estão indisponíveis. Tente atualizar novamente.'}</p>
           : <section className="card"><b>{results.length ? `${results.length} ${results.length === 1 ? 'opção encontrada' : 'opções encontradas'}` : `Nenhum preço publicado para “${term}”`}</b>
             <small>Consulta às {hhmm(checked.map(s => s.lastRunAt!).sort().at(-1))} · {checked.map(s => storeById(s.storeId).name).join(', ')}.</small>
-            {!results.length && <small>O produto pode estar na loja mesmo sem aparecer nas ofertas.</small>}
+            {!results.length && <small>As fontes consultadas cobrem parte dos produtos de cada loja.</small>}
           </section>}
       </div>
-      {results.map(({product, offers}) => {
-        const canCompare = new Set(offers.map(r => r.storeId)).size > 1;
-        return <section className="card result" key={product.id}>
+      {eligible && !waiting && !error && rs.syncs.filter(s => ctx.stores.find(store => store.id === s.storeId)?.automatic
+        && (s.status === 'erro' || s.message?.startsWith('Consulta parcial'))).map(s =>
+          <p key={s.storeId} className="note warn">{storeById(s.storeId).name} · {s.message}</p>)}
+      {results.map(({product, reading: r}) => {
+        const store = storeById(r.storeId);
+        return <section className="card result" key={r.storeId + product.id}>
           <b>{product.name}</b>
-          {offers.map((r, index) => <div className="prow" key={index}>
-            <Badge store={storeById(r.storeId)} small />
-            <div><strong>{storeById(r.storeId).name}</strong>
-              <small>{r.kind === 'clube' ? 'Preço de clube' : 'Preço publicado'}{r.validUntil && ` · até ${ddmm(r.validUntil)}`}</small>
+          <div className="prow">
+            <Badge store={store} small />
+            <div><strong>{store.name}</strong>
+              <small>{r.kind === 'clube' ? 'Preço de clube' : r.kind === 'normal' ? 'Preço normal' : r.kind === 'oferta' ? 'Oferta' : 'Preço publicado'}{r.validUntil && ` · até ${ddmm(r.validUntil)}`}</small>
               <SourceLink url={r.sourceUrl} label="Ver na fonte" />
             </div>
             <div className="right"><b className="price">{money(r.price!)}</b>
-              {canCompare && r.price === offers[0].price && <small>Menor preço</small>}
+              {r.referencePrice && <small>De <s>{money(r.referencePrice)}</s></small>}
+              {results.length > 1 && r.price === results[0].reading.price && <small>Menor preço encontrado</small>}
             </div>
-          </div>)}
+          </div>
           <button type="button" className="btn" onClick={() => {actions.addProduct(list.id, product); setAdded(product.id);}}>
             <Icon name={added === product.id ? 'check' : 'plus'} />{added === product.id ? 'Adicionado' : 'Adicionar'} em {list.name}
           </button>
         </section>;
       })}
-      <p className="fine">O BH disponibiliza parte do catálogo nas ofertas de Mateus Leme. <a className="source-link" href="#mercados">Ver cobertura dos mercados</a></p>
+      <p className="fine">Preços em ordem crescente. O BH publica ofertas regionais. O Parreira Centro mostra os produtos compartilhados pelo app. <a className="source-link" href="#mercados">Ver cobertura dos mercados</a></p>
     </div>
   );
 }

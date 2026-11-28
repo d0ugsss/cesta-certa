@@ -1,10 +1,13 @@
 import { db, dbUrl, ensureSchema } from './db.js';
+import { parreira } from './connectors/parreira.js';
 import { bh } from './connectors/bh.js';
 import type { PriceReading, Product, StoreId, StoreSync } from '../../src/core/types.js';
 
 export interface Collected {
   name: string;
   price: number;
+  referencePrice?: number;
+  sourceUrl?: string;
   kind: 'normal' | 'oferta' | 'clube';
   validUntil?: string;
   ean?: string;
@@ -18,7 +21,7 @@ export interface Connector {
   collect(): Promise<{ items: Collected[]; sourceUrl: string; note?: string }>;
 }
 
-const CONNECTORS: Connector[] = [bh];
+const CONNECTORS: Connector[] = [bh, parreira];
 
 export function productId(storeId: StoreId, name: string): string {
   // Preserve os identificadores que já estão nas listas da família.
@@ -38,7 +41,7 @@ async function collectStore(c: Connector) {
       const id = productId(c.storeId, item.name);
       products.push({ id, name: item.name, ean: item.ean, imageUrl: item.imageUrl });
       readings.push({ productId: id, storeId: c.storeId, found: true, price: item.price,
-        kind: item.kind, source: c.source, sourceLabel: c.sourceLabel, sourceUrl, readAt, validUntil: item.validUntil });
+        kind: item.kind, source: c.source, sourceLabel: c.sourceLabel, sourceUrl: item.sourceUrl ?? sourceUrl, referencePrice: item.referencePrice, readAt, validUntil: item.validUntil });
     }
     sync = { storeId: c.storeId, status: 'ok', lastRunAt: readAt, message: note ?? `${items.length} preços publicados.` };
   } catch {
@@ -78,9 +81,9 @@ async function run(): Promise<Snapshot> {
     }
     if (readings.length) {
       const rows = readings.map(r => ({ product_id: r.productId, store_id: r.storeId, found: r.found,
-        price: r.price!, kind: r.kind!, source: r.source, source_label: r.sourceLabel,
+        price: r.price!, reference_price: r.referencePrice ?? null, kind: r.kind!, source: r.source, source_label: r.sourceLabel,
         read_at: r.readAt, valid_until: r.validUntil ?? null, source_url: r.sourceUrl! }));
-      await sql`insert into cesta.price_readings ${sql(rows, 'product_id', 'store_id', 'found', 'price', 'kind', 'source', 'source_label', 'read_at', 'valid_until', 'source_url')}`;
+      await sql`insert into cesta.price_readings ${sql(rows, 'product_id', 'store_id', 'found', 'price', 'reference_price', 'kind', 'source', 'source_label', 'read_at', 'valid_until', 'source_url')}`;
     }
     for (const s of syncs) {
       await sql`insert into cesta.store_syncs (store_id,status,message,last_run_at)

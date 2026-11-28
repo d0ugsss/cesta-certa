@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     sql`select id, name, kind, items, updated_at from cesta.lists order by id`,
     sql`select id, name, brand, size, unit, ean, section, image_url from cesta.products`,
     sql`
-      select product_id, store_id, found, price, kind, source, source_label, read_at, valid_until, source_url
+      select product_id, store_id, found, price, reference_price, kind, source, source_label, read_at, valid_until, source_url
       from cesta.price_readings r
       where exists (select 1 from cesta.store_syncs s where s.store_id = r.store_id
         and s.status = 'ok' and s.last_run_at = r.read_at)
@@ -27,6 +27,7 @@ export async function GET(request: Request) {
       storeId: r.store_id,
       found: r.found,
       price: r.price === null ? undefined : Number(r.price),
+      referencePrice: r.reference_price == null ? undefined : Number(r.reference_price),
       kind: r.kind ?? undefined,
       source: r.source,
       sourceLabel: r.source_label,

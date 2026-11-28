@@ -4,6 +4,7 @@ import type { Store } from '../core/types';
 export const STORES: Store[] = [
   {
     id: 'bh',
+    automatic: true,
     name: 'Supermercados BH',
     badge: 'BH',
     address: 'Av. Umberlino Carvalho, 31',
@@ -22,11 +23,12 @@ export const STORES: Store[] = [
   },
   {
     id: 'parreira',
-    name: 'Parreira',
+    name: 'Parreira Centro',
+    automatic: true,
     badge: 'PA',
     address: 'Av. Padre Vilaça, 201, Centro',
     stopId: 'parreira',
-    channel: 'Clube Parreira · consulta no aplicativo',
+    channel: 'Clube Parreira · produtos compartilhados, consultados na hora',
     sourceUrl: 'https://lnk.bio/parreira',
   },
   {

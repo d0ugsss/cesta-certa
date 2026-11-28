@@ -44,10 +44,10 @@ export function Markets() {
             {s.description && <small className="desc">{s.description}</small>}
             <div className="conn-meta">
               <span>{s.channel}</span>
-              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `${count} preços · ${ago(sync?.lastRunAt)}` : s.id === 'bh' ? 'sem preços hoje' : 'fora da comparação'}</span>
+              <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `${count} preços · ${ago(sync?.lastRunAt)}` : s.automatic ? 'sem preços hoje' : 'fora da comparação'}</span>
             </div>
-            {sync?.message && (ok || sync.status === 'erro' && s.id === 'bh') && <small>{sync.message}</small>}
-            {s.sourceUrl && <SourceLink url={s.sourceUrl} label={s.name === 'Parreira' ? 'Abrir Clube Parreira' : 'Consultar ofertas da loja'} />}
+            {sync?.message && (ok || sync.status === 'erro' && s.automatic) && <small>{sync.message}</small>}
+            {s.sourceUrl && <SourceLink url={s.sourceUrl} label={s.id === 'parreira' ? 'Abrir Clube Parreira' : 'Consultar ofertas da loja'} />}
           </section>
         );
       })}
@@ -68,7 +68,7 @@ export function Markets() {
         </p>
       )}
       <p className="fine">
-        A busca e o botão de atualização consultam as fontes automáticas na hora. Cada mercado define quando publica novas ofertas.
+        A busca e o botão de atualização consultam as fontes automáticas na hora. Cada mercado define quais produtos e preços publica.
       </p>
     </div>
   );

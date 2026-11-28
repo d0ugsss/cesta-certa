@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { searchOffers } from './search';
+import { searchPrices } from './search';
 import { cellFor, type Ctx } from './compare';
 import type { PriceReading, StoreId } from './types';
 import { STORES } from '../data/stores';
@@ -24,8 +24,16 @@ const ctx: Ctx = {
 
 describe('busca ao consultar as fontes', () => {
   it('aceita café sem acento, separa embalagens e ordena o mesmo código de barras por preço', () => {
-    expect(searchOffers('cafe', ctx).map(g => g.offers.map(o => o.price))).toEqual([[15], [20, 22]]);
-    expect(searchOffers('café 500 g', ctx).map(g => g.offers.map(o => o.storeId))).toEqual([['rena', 'bh']]);
+    expect(searchPrices('cafe', ctx).map(row => row.reading.price)).toEqual([15, 20, 22]);
+    expect(searchPrices('café 500 g', ctx).map(row => row.reading.storeId)).toEqual(['rena', 'bh']);
+  });
+  it('ordena preço normal, oferta e clube pelo valor vigente entre todos os produtos', () => {
+    const mix = {...ctx, readings: [
+      {...reading('a', 'bh', 19), kind: 'normal' as const},
+      {...reading('b', 'rena', 28), kind: 'clube' as const},
+      {...reading('c', 'bh', 22), kind: 'oferta' as const, referencePrice: 30},
+    ]};
+    expect(searchPrices('café', mix).map(row => row.reading.price)).toEqual([19, 22, 28]);
   });
   it('descarta preço anterior da mesma manhã ao comparar uma lista', () => {
     const cell = cellFor({id:'x',name:'Café',qty:1,productIds:['a'],brandRule:'so-esta'}, 'bh', ctx);
@@ -35,6 +43,6 @@ describe('busca ao consultar as fontes', () => {
     const snapshot = {...ctx, syncs: ctx.syncs.slice(0, 1), readings: [
       ...ctx.readings.slice(1), {...reading('a', 'bh', 5), validUntil: '2026-11-27'},
     ]};
-    expect(searchOffers('cafe', snapshot).flatMap(g => g.offers.map(o => o.price))).toEqual([15]);
+    expect(searchPrices('cafe', snapshot).map(row => row.reading.price)).toEqual([15]);
   });
 });
